@@ -10,10 +10,12 @@ de quien las llama (cuaderno, actualizar.py o app.py).
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from itertools import permutations
 
 import numpy as np
 import pandas as pd
 
+from . import config
 from . import clima as modulo_clima
 from .datos import lista_equipos
 from .modelo import ModeloFred, cargar_modelo, guardar_modelo
@@ -21,6 +23,7 @@ from .probabilidades import matriz_marcadores, resumen_mercados
 from .rasgos import construir_rasgos
 
 log = logging.getLogger(__name__)
+
 
 
 @dataclass
@@ -40,14 +43,12 @@ class Contexto:
 ARCHIVOS = {"partidos": "partidos.csv", "clima": "clima.csv",
             "valores": "valor_equipos.csv", "eventos": "eventos_partidos.csv"}
 
-
 def guardar_contexto(contexto: Contexto, carpeta: Path | str) -> None:
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
     for atributo, archivo in ARCHIVOS.items():
         getattr(contexto, atributo).to_csv(carpeta / archivo, index=False)
     guardar_modelo(contexto.modelo, carpeta / "modelo.joblib")
-
 
 def cargar_contexto(carpeta: Path | str) -> Contexto:
     carpeta = Path(carpeta)
@@ -56,7 +57,6 @@ def cargar_contexto(carpeta: Path | str) -> Contexto:
     return Contexto(partidos=partidos, clima=pd.read_csv(carpeta / ARCHIVOS["clima"]),
                     valores=pd.read_csv(carpeta / ARCHIVOS["valores"]), eventos=eventos,
                     modelo=cargar_modelo(carpeta / "modelo.joblib"))
-
 
 def predecir(contexto: Contexto, local: str, visitante: str, fecha=None, hora: str = "15:00",
             bajas_local: int = 0, bajas_visitante: int = 0,
@@ -136,13 +136,12 @@ def predecir(contexto: Contexto, local: str, visitante: str, fecha=None, hora: s
         "matriz": matriz, "avisos": avisos,
     }
 
-
 def predecir_proximos(contexto: Contexto, proximos: pd.DataFrame, clima="auto") -> pd.DataFrame:
     """Predice una tabla de partidos (como la de leer_proximos) y devuelve una fila por partido."""
     filas = []
     for p in proximos.itertuples(index=False):
         try:
-            r = predecir(contexto, p.local, p.visitante, fecha=p.fecha, hora=p.hora, clima=clima)
+            r = contexto.predecir(contexto, p.local, p.visitante, fecha=p.fecha, hora=p.hora, clima=clima)
         except ValueError as error:
             log.warning("Se omite %s vs %s: %s", p.local, p.visitante, error)
             continue
@@ -160,7 +159,6 @@ def predecir_proximos(contexto: Contexto, proximos: pd.DataFrame, clima="auto") 
                         mercado_visitante=round(implicitas[2], 4))
         filas.append(fila)
     return pd.DataFrame(filas)
-
 
 def como_texto(r: dict) -> str:
     """Resumen legible de una predicción (para la terminal o la página)."""
@@ -182,3 +180,36 @@ def como_texto(r: dict) -> str:
                 "Marcadores más probables: " + ", ".join(f"{i}-{j} ({p:.1%})" for i, j, p in r["marcadores"])]
     lineas += [f"⚠️ {a}" for a in r["avisos"]]
     return "\n".join(lineas)
+
+def tabla_enfrentamientos(contexto: Contexto, fecha=None) -> pd.DataFrame:
+    """Goles esperados de TODAS las parejas local-visitante de la temporada actual.
+
+    Devuelve columnas: local, visitante, lambda_local, lambda_visitante.
+    """
+    limite = contexto.partidos.fecha.max() - pd.Timedelta(days=60)
+    mascara = contexto.partidos.fecha >= limite
+    recientes = contexto.partidos[mascara]
+    equipos = lista_equipos(recientes)
+    
+    filas = []
+    for local, visitante in permutations(equipos, 2):
+        resultado = predecir(contexto, local, visitante, fecha=fecha, clima=None)
+        filas.append({
+            "local": local,
+            "visitante": visitante,
+            "lambda_local": round(resultado["lambda_local"], 4),
+            "lambda_visitante":round(resultado["lambda_visitante"], 4),
+        })
+    return pd.DataFrame(filas)
+
+
+def info_modelo(contexto: Contexto) -> dict:
+        # Datos del modelo que necesita la página: tipo, fecha, efecto de expulsión y tamaño de la matriz.
+    modelo = contexto.modelo
+
+    return {
+        "tipo": modelo.tipo,
+        "entrenado_hasta": modelo.entrenado_hasta,
+        "efecto_roja": {clave: float(valor) for clave, valor in modelo.efecto_roja.items()},
+        "max_goles": config.MAX_GOLES,
+    }

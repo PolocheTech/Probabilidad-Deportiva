@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from pathlib import Path
 
 from fred.datos import limpiar
 from fred.probabilidades import matriz_marcadores, resumen_mercados
@@ -61,3 +62,33 @@ def test_matriz_suma_uno_y_mercados_coherentes():
     assert r["p_local"] + r["p_empate"] + r["p_visitante"] == pytest.approx(1.0)
     assert r["p_local"] > r["p_visitante"]        # más goles esperados → más probable ganar
     assert 0 < r["p_mas_25"] < 1
+
+
+CARPETA_SALIDAS = Path(__file__).resolve().parent.parent / "salidas"
+
+@pytest.mark.skipif(not (CARPETA_SALIDAS / "modelo.joblib").exists(),
+                    reason="Primero corre actualizar.py para generar salidas/")
+def test_tabla_enfrentamientos():
+    from fred.prediccion import cargar_contexto, tabla_enfrentamientos
+
+    t = tabla_enfrentamientos(cargar_contexto(CARPETA_SALIDAS))
+    equipos = set(t.local)
+
+    # 1) Columnas exactas
+    assert list(t.columns) == ["local", "visitante", "lambda_local", "lambda_visitante"]
+
+    # 2) n equipos → n × (n - 1) parejas
+    assert len(t) == len(equipos) * (len(equipos) - 1)
+
+    # 3) Ningún equipo juega contra sí mismo
+    assert (t.local != t.visitante).all()
+
+    # 4) No hay parejas repetidas (pista: t.duplicated(subset=[...]).any())
+    assert not t.duplicated(subset=["local", "visitante"]).any()
+
+    # 5) Todos los lambdas son mayores que 0
+    assert (t.lambda_local > 0).all()
+    assert (t.lambda_visitante > 0).all()
+    
+    # 6) Burnley no está en `equipos` (descendió)
+    assert "Burnley" not in equipos

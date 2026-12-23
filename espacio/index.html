@@ -34,8 +34,7 @@ from scipy.stats import poisson
 
 # Dónde están los datos que publica actualizar.py.
 # Para probar en tu computador: BASE = "http://localhost:8000/"
-BASE = "https://huggingface.co/datasets/TU_USUARIO/fred-datos/resolve/main/"
-
+BASE = "https://huggingface.co/datasets/PolocheTech/fred-datos/resolve/main/"
 
 def leer_csv(nombre: str) -> pd.DataFrame:
     return pd.read_csv(open_url(BASE + nombre))

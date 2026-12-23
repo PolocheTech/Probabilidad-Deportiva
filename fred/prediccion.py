@@ -141,7 +141,7 @@ def predecir_proximos(contexto: Contexto, proximos: pd.DataFrame, clima="auto") 
     filas = []
     for p in proximos.itertuples(index=False):
         try:
-            r = contexto.predecir(contexto, p.local, p.visitante, fecha=p.fecha, hora=p.hora, clima=clima)
+            r = predecir(contexto, p.local, p.visitante, fecha=p.fecha, hora=p.hora, clima=clima)
         except ValueError as error:
             log.warning("Se omite %s vs %s: %s", p.local, p.visitante, error)
             continue

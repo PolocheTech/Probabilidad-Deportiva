@@ -1,1 +1,35 @@
-# linea de prueba - no codigo
+# Corre actualizar.py cada viernes y sube los resultados a Hugging Face.
+name: Actualizar predicciones
+
+on:
+  schedule:
+    - cron: "0 3 * * 6"     # sábado 03:00 UTC = viernes 22:00 en Colombia
+  workflow_dispatch:          # botón "Run workflow" para correrlo a mano
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Pruebas
+        run: pytest -q
+
+      - name: Actualizar datos, modelo y predicciones
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python actualizar.py --subir ${{ vars.HF_REPO_DATOS }}
+
+      - name: Guardar resultados también en GitHub (para revisarlos)
+        uses: actions/upload-artifact@v4
+        with:
+          name: salidas
+          path: salidas/

@@ -1,1 +1,31 @@
+# Cada vez que cambia la página en main, la sube al Space de Hugging Face (Gradio-lite, estático).
+name: Sincronizar Space
 
+on:
+  push:
+    branches: [main]
+    paths: ["espacio/index.html"]
+  workflow_dispatch:          # botón "Run workflow" para correrlo a mano
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install huggingface_hub
+      - name: Subir index.html al Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          HfApi(token=os.environ["HF_TOKEN"]).upload_file(
+              path_or_fileobj="espacio/index.html", path_in_repo="index.html",
+              repo_id=os.environ["HF_SPACE"], repo_type="space",
+              commit_message="Sincronizado desde GitHub")
+          PY

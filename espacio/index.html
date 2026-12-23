@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Algoritmo Fred</title>
+  <!-- Gradio-lite: Gradio + Python corriendo DENTRO del navegador (Pyodide). No hay servidor. -->
+  <script type="module" crossorigin src="https://cdn.jsdelivr.net/npm/@gradio/lite/dist/lite.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@gradio/lite/dist/lite.css" />
+</head>
+<body>
+<gradio-lite>
+
+<!-- Librerías que el navegador debe instalar (numpy viene incluido con pandas y scipy) -->
+<gradio-requirements>
+pandas
+scipy
+</gradio-requirements>
+
+<gradio-file name="app.py" entrypoint>
+"""Página liviana de Fred.
+
+Todo el trabajo pesado (descargar datos, entrenar el modelo, calcular los goles
+esperados de las 380 parejas) lo hace actualizar.py en GitHub Actions. Esta página
+solo lee esos resultados y arma la matriz de Poisson: por eso abre rápido.
+"""
+import json
+
+import gradio as gr
+import numpy as np
+import pandas as pd
+from pyodide.http import open_url   # en el navegador, pd.read_csv(url) no funciona directo
+from scipy.stats import poisson
+
+# Dónde están los datos que publica actualizar.py.
+# Para probar en tu computador: BASE = "http://localhost:8000/"
+BASE = "https://huggingface.co/datasets/TU_USUARIO/fred-datos/resolve/main/"
+
+
+def leer_csv(nombre: str) -> pd.DataFrame:
+    return pd.read_csv(open_url(BASE + nombre))
+
+
+TABLA = leer_csv("enfrentamientos.csv")                      # local, visitante, lambda_local, lambda_visitante
+INFO = json.loads(open_url(BASE + "info_modelo.json").read())  # tipo, entrenado_hasta, efecto_roja, max_goles
+try:
+    PREDICCIONES = leer_csv("predicciones.csv")               # puede no existir si no hay próximos partidos
+except Exception:
+    PREDICCIONES = pd.DataFrame()
+EQUIPOS = sorted(TABLA.local.unique())
+
+
+# --- Copiado de fred/probabilidades.py (si cambias el original, actualiza esto también) ---
+def matriz_marcadores(lambda_local: float, lambda_visitante: float, max_goles: int = INFO["max_goles"]) -> np.ndarray:
+    goles = np.arange(max_goles)
+    matriz = np.outer(poisson.pmf(goles, lambda_local), poisson.pmf(goles, lambda_visitante))
+    return matriz / matriz.sum()
+
+
+def resumen_mercados(matriz: np.ndarray, cuantos_marcadores: int = 5) -> dict:
+    n = matriz.shape[0]
+    total_goles = np.add.outer(np.arange(n), np.arange(n))
+    orden = np.argsort(matriz, axis=None)[::-1][:cuantos_marcadores]
+    marcadores = [(int(i), int(j), float(matriz[i, j])) for i, j in zip(*np.unravel_index(orden, matriz.shape))]
+    return {
+        "p_local": float(np.tril(matriz, -1).sum()), "p_empate": float(np.trace(matriz)),
+        "p_visitante": float(np.triu(matriz, 1).sum()),
+        "p_mas_25": float(matriz[total_goles >= 3].sum()), "p_ambos_marcan": float(matriz[1:, 1:].sum()),
+        "marcadores": marcadores,
+    }
+# ------------------------------------------------------------------------------------------
+
+
+def responder(local, visitante, expulsion):
+    if local == visitante:
+        return "⚠️ El local y el visitante deben ser distintos", None
+    fila = TABLA[(TABLA.local == local) & (TABLA.visitante == visitante)]
+    if fila.empty:
+        return f"⚠️ No hay datos para {local} vs {visitante}", None
+    lambda_local = float(fila.lambda_local.iloc[0])
+    lambda_visitante = float(fila.lambda_visitante.iloc[0])
+
+    roja = INFO["efecto_roja"]   # igual que en fred/prediccion.py
+    if expulsion == "Local":
+        lambda_local *= roja["favor"]
+        lambda_visitante *= roja["contra"]
+    elif expulsion == "Visitante":
+        lambda_visitante *= roja["favor"]
+        lambda_local *= roja["contra"]
+
+    matriz = matriz_marcadores(lambda_local, lambda_visitante)
+    r = resumen_mercados(matriz)
+    marcadores = ", ".join(f"{i}-{j} ({p:.1%})" for i, j, p in r["marcadores"])
+    texto = "\n".join([
+        f"### {local} vs {visitante}",
+        f"Escenario: expulsión del {expulsion.lower()}" if expulsion != "Ninguna" else "",
+        f"**Goles esperados:** {local} {lambda_local:.2f} | {visitante} {lambda_visitante:.2f}",
+        "",
+        "| Resultado | Probabilidad |",
+        "|---|---|",
+        f"| Gana {local} | {r['p_local']:.1%} |",
+        f"| Empate | {r['p_empate']:.1%} |",
+        f"| Gana {visitante} | {r['p_visitante']:.1%} |",
+        f"| Más de 2.5 goles | {r['p_mas_25']:.1%} |",
+        f"| Ambos marcan | {r['p_ambos_marcan']:.1%} |",
+        "",
+        f"**Marcadores más probables:** {marcadores}",
+    ])
+    # Mapa de marcadores 0..5 como tabla (más liviano que un gráfico)
+    tabla = pd.DataFrame((matriz[:6, :6] * 100).round(1),
+                         index=[f"{local} {i}" for i in range(6)],
+                         columns=[f"{visitante} {j}" for j in range(6)]).reset_index(names="")
+    return texto, tabla
+
+
+def tabla_proximos() -> pd.DataFrame:
+    if PREDICCIONES.empty:
+        return pd.DataFrame({"aviso": ["Todavía no hay predicciones de próximos partidos"]})
+    t = PREDICCIONES[["fecha", "hora", "local", "visitante", "p_local", "p_empate", "p_visitante",
+                      "p_mas_25", "p_ambos_marcan", "marcador_probable"]].copy()
+    for col in ["p_local", "p_empate", "p_visitante", "p_mas_25", "p_ambos_marcan"]:
+        t[col] = (t[col] * 100).round(1).astype(str) + " %"
+    return t.rename(columns={"p_local": "Local", "p_empate": "Empate", "p_visitante": "Visitante",
+                             "p_mas_25": "Más de 2.5", "p_ambos_marcan": "Ambos marcan",
+                             "marcador_probable": "Marcador"})
+
+
+with gr.Blocks(title="Algoritmo Fred") as pagina:
+    gr.Markdown(f"# ⚽ Algoritmo Fred\nProbabilidades de la Premier League con regresión de Poisson. "
+                f"Modelo **{INFO['tipo']}**, entrenado con partidos hasta **{INFO['entrenado_hasta']}**.")
+
+    with gr.Tab("Próximos partidos"):
+        gr.Dataframe(tabla_proximos(), interactive=False)
+
+    with gr.Tab("Predecir un partido"):
+        with gr.Row():
+            local = gr.Dropdown(EQUIPOS, value=EQUIPOS[0], label="Local")
+            visitante = gr.Dropdown(EQUIPOS, value=EQUIPOS[1], label="Visitante")
+            expulsion = gr.Radio(["Ninguna", "Local", "Visitante"], value="Ninguna",
+                                 label="Escenario: ¿quién se queda con 10?")
+        boton = gr.Button("Calcular probabilidades", variant="primary")
+        resultado = gr.Markdown()
+        gr.Markdown("**Probabilidad de cada marcador (%)**")
+        mapa = gr.Dataframe(interactive=False)
+        boton.click(responder, inputs=[local, visitante, expulsion], outputs=[resultado, mapa])
+
+    gr.Markdown("<small>Las bajas y el clima se pueden simular en la versión completa (app.py en tu computador).</small>")
+
+pagina.launch()
+</gradio-file>
+
+</gradio-lite>
+</body>
+</html>

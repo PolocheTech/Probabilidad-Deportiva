@@ -85,7 +85,7 @@ def main():
         historial.mkdir(exist_ok=True)
         predicciones.to_csv(historial / f"predicciones_{pd.Timestamp.today():%Y-%m-%d}.csv", index=False)
         log.info("\n%s", predicciones[["fecha", "local", "visitante", "p_local", "p_empate",
-                                        "p_visitante", "marcador_probable"]].to_string(index=False))
+                                       "p_visitante", "marcador_probable"]].to_string(index=False))
 
     if args.subir:
         from fred.publicar import subir_a_hugging_face

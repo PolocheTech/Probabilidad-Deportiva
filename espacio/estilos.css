@@ -1,0 +1,32 @@
+body {
+    font-family: system-ui, sans-serif;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 1rem;
+    background: #f6f7f9;
+    color: #1d2733;
+}
+h1 { margin-bottom: 0.2rem; }
+#info-modelo { color: #5b6773; margin-top: 0; }
+.tarjeta {
+    background: white;
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+    margin: 1rem 0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.controles { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; }
+.controles div { display: flex; flex-direction: column; gap: 0.2rem; }
+select, button { font-size: 1rem; padding: 0.4rem 0.6rem; border-radius: 6px; border: 1px solid #c8cfd6; }
+button { background: #2471a3; color: white; border: none; cursor: pointer; }
+button:hover { background: #1b5a83; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { padding: 0.4rem 0.5rem; text-align: center; border-bottom: 1px solid #e3e7eb; }
+th { background: #eef2f5; }
+.aviso { color: #a35a00; }
+.error { color: #b3261e; }
+.barras { display: flex; height: 28px; border-radius: 6px; overflow: hidden; margin: 0.6rem 0; }
+.barras div { display: flex; align-items: center; justify-content: center; color: white; font-size: 0.85rem; }
+.b-local { background: #2471a3; }
+.b-empate { background: #8b96a1; }
+.b-visitante { background: #c0392b; }

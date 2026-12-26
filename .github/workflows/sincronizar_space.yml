@@ -4,7 +4,7 @@ name: Sincronizar Space
 on:
   push:
     branches: [main]
-    paths: ["espacio/index.html"]
+    paths: ["espacio/**"]
   workflow_dispatch:          # botón "Run workflow" para correrlo a mano
 
 jobs:
@@ -24,8 +24,8 @@ jobs:
           python - <<'PY'
           import os
           from huggingface_hub import HfApi
-          HfApi(token=os.environ["HF_TOKEN"]).upload_file(
-              path_or_fileobj="espacio/index.html", path_in_repo="index.html",
-              repo_id=os.environ["HF_SPACE"], repo_type="space",
-              commit_message="Sincronizado desde GitHub")
+          HfApi(token=os.environ["HF_TOKEN"]).upload_folder(
+            folder_path="espacio", repo_id=os.environ["HF_SPACE"], repo_type="space",
+            allow_patterns=["*.html", "*.js", "*.css"],
+            commit_message="Sincronizado desde GitHub")
           PY

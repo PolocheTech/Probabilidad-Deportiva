@@ -12,28 +12,41 @@ function leerCSV(texto) {
     const encabezados = lineas[0].split(",");
     return lineas.slice(1).map(linea => {
         const valores = linea.split(",");
-        const fila = {};
-        for (let i = 0; i < encabezados.length; i++) {
-            fila[encabezados[i]] = valores[i];
-        }
-        return fila;
+        return Object.fromEntries(encabezados.map((encabezados, i) => [encabezados, valores[i]]));
     });
+}
+
+async function descargarCSV(nombre) {
+    const respuesta = await fetch(BASE + nombre)
+    if (!respuesta.ok) {
+        return [];
+    }
+    const csv_convertido = await respuesta.text()
+    return leerCSV(csv_convertido);
+}
+
+function fila(elementos) {
+    const tr = document.createElement("tr");
+
+    for (const valor of elementos) {
+        const td = document.createElement("td");
+        td.textContent = valor;
+        tr.appendChild(td);
+    }
+    return tr;
 }
 
 async function cargarDatos() {
     try {
-        const respuesta = await fetch(BASE + "enfrentamientos.csv");
-        if (!respuesta.ok) throw new Error("No se encontró enfrentamientos.csv");
-        enfrentamientos = leerCSV(await respuesta.text());
+
+        enfrentamientos = await descargarCSV("enfrentamientos.csv");
+        if (enfrentamientos.length === 0) throw new Error ("No se encontró enfrentamientos.csv");
 
         const respuestaInfo = await fetch(BASE + "info_modelo.json");
         info = await respuestaInfo.json();
 
         // predicciones.csv puede no existir si no hay próximos partidos
-        const respuestaPred = await fetch(BASE + "predicciones.csv");
-        if (respuestaPred.ok) {
-            predicciones = leerCSV(await respuestaPred.text());
-        }
+        predicciones = await descargarCSV("predicciones.csv");
 
         $("info-modelo").textContent =
             `Modelo ${info.tipo}, entrenado con partidos hasta ${info.entrenado_hasta}.`;
@@ -55,6 +68,7 @@ async function cargarDatos() {
             `<span class="error">⚠️ No se pudieron cargar los datos: ${error.message}</span>`;
         console.error(error);
     }
+
 }
 
 // Sin factoriales: cada término sale del anterior.  P(0) = e^(-λ),  P(k) = P(k-1) · λ / k

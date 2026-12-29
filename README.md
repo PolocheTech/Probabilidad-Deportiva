@@ -112,7 +112,9 @@ déjala vacía (`""`); para publicar, apunta al conjunto de datos de Hugging Fac
 
 ## Datos manuales
 
-`datos/manuales/` se crea solo la primera vez. Llénalo en Excel o Google Sheets:
+Los archivos de `datos/manuales/` ya vienen en el repositorio (con las columnas y los equipos, pero
+sin valores). Si los borras, `actualizar.py` los vuelve a crear. Llénalos en Excel o Google Sheets
+y sube los cambios a Git:
 
 - `valor_equipos.csv` → `valor_millones` de cada plantilla (por ejemplo, de Transfermarkt).
 - `eventos_partidos.csv` → por equipo y fecha: `bajas_clave` (titulares que no jugaron) y

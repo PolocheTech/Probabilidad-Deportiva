@@ -51,7 +51,7 @@ async function cargarDatos() {
         $("info-modelo").textContent =
             `Modelo ${info.tipo}, entrenado con partidos hasta ${info.entrenado_hasta}.`;
 
-        const equipos = [...new Set(enfrentamientos.map(fila => fila.local))].sort();
+        const equipos = [...new Set(enfrentamientos.map(partidos => partidos.local))].sort();
         for (const equipo of equipos) {
             for (const id of ["local", "visitante"]) {
                 const opcion = document.createElement("option");   // una opción NUEVA para cada lista
@@ -86,7 +86,7 @@ function matrizMarcadores(lambdaLocal, lambdaVisitante, maxGoles) {
     const pVisitante = poisson(lambdaVisitante, maxGoles);
     const matriz = pLocal.map(a => pVisitante.map(b => a * b));   // como np.outer
     const total = matriz.flat().reduce((suma, x) => suma + x, 0);
-    return matriz.map(fila => fila.map(x => x / total));
+    return matriz.map(renglon => renglon.map(x => x / total));
 }
 
 function resumenMercados(matriz) {
@@ -109,25 +109,10 @@ function resumenMercados(matriz) {
 
 const porcentaje = x => (x * 100).toFixed(1) + " %";
 
-function calcular() {
-    const local = $("local").value;
-    const visitante = $("visitante").value;
-    const expulsion = $("expulsion").value;
-    const salida = $("resultado");
 
-    if (local === visitante) {
-        salida.innerHTML = `<p class="aviso">⚠️ El local y el visitante deben ser distintos.</p>`;
-        return;
-    }
-    const fila = enfrentamientos.find(f => f.local === local && f.visitante === visitante);
-    if (!fila) {
-        salida.innerHTML = `<p class="aviso">⚠️ No hay datos para ${local} vs ${visitante}.</p>`;
-        return;
-    }
-
-    // Los valores del CSV llegan como texto: hay que convertirlos a número
-    let lambdaLocal = Number(fila.lambda_local);
-    let lambdaVisitante = Number(fila.lambda_visitante);
+function obtenerLambdas(partido, expulsion) {
+    let lambdaLocal = Number(partido.lambda_local);
+    let lambdaVisitante = Number(partido.lambda_visitante);
 
     const roja = info.efecto_roja;   // igual que en fred/prediccion.py
     if (expulsion === "local") {
@@ -137,11 +122,10 @@ function calcular() {
         lambdaVisitante *= roja.favor;
         lambdaLocal *= roja.contra;
     }
+    return {lambdaLocal, lambdaVisitante};
+}
 
-    const matriz = matrizMarcadores(lambdaLocal, lambdaVisitante, info.max_goles);
-    const r = resumenMercados(matriz);
-
-    // Mapa de marcadores de 0 a 5 goles
+function armarMapa(matriz, local, visitante) {
     let mapa = `<tr><th>${local} \\ ${visitante}</th>`;
     for (let j = 0; j < 6; j++) mapa += `<th>${j}</th>`;
     mapa += "</tr>";
@@ -152,6 +136,31 @@ function calcular() {
         }
         mapa += "</tr>";
     }
+    return mapa;
+}
+
+function calcular() {
+    const local = $("local").value;
+    const visitante = $("visitante").value;
+    const expulsion = $("expulsion").value;
+    const salida = $("resultado");
+
+    if (local === visitante) {
+        salida.innerHTML = `<p class="aviso">⚠️ El local y el visitante deben ser distintos.</p>`;
+        return;
+    }
+    const partido = enfrentamientos.find(f => f.local === local && f.visitante === visitante);
+    if (!partido) {
+        salida.innerHTML = `<p class="aviso">⚠️ No hay datos para ${local} vs ${visitante}.</p>`;
+        return;
+    }
+
+    const {lambdaLocal, lambdaVisitante} = obtenerLambdas(partido, expulsion)
+
+    const matriz = matrizMarcadores(lambdaLocal, lambdaVisitante, info.max_goles);
+    const r = resumenMercados(matriz);
+
+    const mapa = armarMapa(matriz, local, visitante)
 
     salida.innerHTML = `
         <h3>${local} vs ${visitante}</h3>
@@ -177,19 +186,18 @@ function mostrarProximos() {
         return;
     }
     cuerpo.innerHTML = "";
+
     for (const p of predicciones) {
-        const fila = document.createElement("tr");
-        // Mismo orden que los <th> del encabezado
-        fila.innerHTML = `
-            <td>${p.fecha}</td>
-            <td>${p.hora}</td>
-            <td>${p.local}</td>
-            <td>${p.visitante}</td>
-            <td>${porcentaje(Number(p.p_local))}</td>
-            <td>${porcentaje(Number(p.p_empate))}</td>
-            <td>${porcentaje(Number(p.p_visitante))}</td>
-            <td>${p.marcador_probable}</td>`;
-        cuerpo.appendChild(fila);
+        cuerpo.appendChild(fila([
+            p.fecha,
+            p.hora,
+            p.local,
+            p.visitante,
+            porcentaje(Number(p.p_local)),
+            porcentaje(Number(p.p_empate)),
+            porcentaje(Number(p.p_visitante)),
+            p.marcador_probable,
+        ]));
     }
 }
 

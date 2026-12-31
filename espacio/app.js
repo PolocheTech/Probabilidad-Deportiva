@@ -12,7 +12,7 @@ function leerCSV(texto) {
     const encabezados = lineas[0].split(",");
     return lineas.slice(1).map(linea => {
         const valores = linea.split(",");
-        return Object.fromEntries(encabezados.map((encabezados, i) => [encabezados, valores[i]]));
+        return Object.fromEntries(encabezados.map((nombre, i) => [nombre, valores[i]]));
     });
 }
 
@@ -90,19 +90,20 @@ function matrizMarcadores(lambdaLocal, lambdaVisitante, maxGoles) {
 }
 
 function resumenMercados(matriz) {
-    let local = 0, empate = 0, visitante = 0, mas25 = 0, ambos = 0;
     const marcadores = [];
     for (let i = 0; i < matriz.length; i++) {
         for (let j = 0; j < matriz.length; j++) {
             const p = matriz[i][j];
-            if (i > j) local += p;            // debajo de la diagonal
-            else if (i === j) empate += p;    // la diagonal
-            else visitante += p;              // encima de la diagonal
-            if (i + j >= 3) mas25 += p;
-            if (i >= 1 && j >= 1) ambos += p;
             marcadores.push({ i, j, p });
         }
     }
+    const suma = lista => lista.reduce((total, m) => total + m.p, 0);
+    const local = suma(marcadores.filter(m => m.i > m.j));
+    const empate = suma(marcadores.filter(m => m.i === m.j));
+    const visitante = suma(marcadores.filter(m => m.j > m.i));
+    const mas25 = suma(marcadores.filter(m => m.i + m.j >= 3));
+    const ambos = suma(marcadores.filter(m => m.i >= 1 && m.j >= 1));
+
     marcadores.sort((a, b) => b.p - a.p);
     return { local, empate, visitante, mas25, ambos, marcadores: marcadores.slice(0, 5) };
 }
